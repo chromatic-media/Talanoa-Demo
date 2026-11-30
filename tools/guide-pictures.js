@@ -261,14 +261,17 @@ function serve() {
   execFileSync(process.env.PYTHON || 'python3', [path.join(ROOT, 'tools', 'manual.py')], { stdio: 'inherit' });
   // the guide is kept on the phone for offline use, so the offline list (and its version) must follow it
   execFileSync(process.env.PYTHON || 'python3', [path.join(ROOT, 'tools', 'build.py'), '--offline-list'], { stdio: 'inherit' });
-  const doc = await ctx.newPage();
+  // Printed in a second window with no offline helper: the app's window above has the offline helper, which still holds
+  // the guide as it was before this run (2026-11-30: the PDF had been printed from that old copy since at least 11-26).
+  const pctx = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, serviceWorkers: 'block' });
+  const doc = await pctx.newPage();
   await doc.goto(URL0 + 'manual/', { waitUntil: 'networkidle' });
   await doc.emulateMedia({ media: 'print' });
   await doc.pdf({ path: path.join(ROOT, 'manual', 'Talanoa-Staff-Guide.pdf'), preferCSSPageSize: true, printBackground: true });
   console.log('  manual/Talanoa-Staff-Guide.pdf');
 
   // The paper board: a picture of one sheet for the guide, and the ready-to-print PDF
-  const paper = await ctx.newPage();
+  const paper = await pctx.newPage();
   await paper.setViewportSize({ width: 820, height: 1100 });
   await paper.goto(URL0 + 'print.html', { waitUntil: 'networkidle' });
   await paper.waitForFunction(() => window.TT_PRINT_READY && [...document.images].every((i) => i.complete), null, { timeout: 20000 });

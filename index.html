@@ -586,6 +586,17 @@ try { var tt_av = +localStorage.getItem('ttd_android');                   /* And
   .setups button span{font-size:26px;}
   .setup-list{margin:8px 0 12px;padding-left:20px;font-size:15px;line-height:1.5;}
   .setup-list li.same{color:#8A7F6A;}
+  /* Settings → Another phone: the setup card (2026-11-30) */
+  .setups.two{grid-template-columns:1fr 1fr;}
+  .setups button.on{border-color:#2E7D32;background:#EAF5EA;outline:2px solid #2E7D32;}
+  #scardBody{text-align:center;}
+  #scardBody.ask{text-align:left;}
+  #scardBody .cardqr{background:#fff;padding:14px;border-radius:14px;display:inline-block;box-shadow:0 2px 10px rgba(0,0,0,.15);min-width:120px;min-height:120px;}
+  #scardBody .cardqr svg{width:min(270px,66vw,42vh);height:auto;display:block;}
+  #scardBody .big{font-size:17px;margin:6px 0 14px;}
+  #scardBody .other{font-size:18px;font-weight:900;margin:16px 0 4px;}
+  #scardBody .warn{text-align:left;font-size:14px;}
+  #scardBody button.plain.go{background:#2E7D32;border-color:#2E7D32;color:#fff;}
 
   /* ---------- Settings → Screen → Look (2026-11-26): only the colours change, never a tile's place.
      No class = Today (the wood look), the default on every phone. ---------- */
@@ -686,6 +697,11 @@ body.look-ocean #gear{color:#fff;background:rgba(255,255,255,.16);}
     <h3 style="margin-top:12px">Setups</h3>
     <p class="sub" style="margin:0 0 6px">Sets several options at once for a kind of phone. Each one shows what it will change first; nothing changes until you say so.</p>
     <div class="setups" id="setups"></div>
+    <h3>Another phone</h3>
+    <p class="sub" style="margin:0 0 6px">Copy this board's settings to another phone with a QR code. No internet, no account.</p>
+    <div class="setups two"><button type="button" id="scardShow"><span>📇</span>Show the setup card</button><button type="button" id="scardRead"><span>📷</span>Copy from a card</button></div>
+    <button class="plain" id="scardUndo" style="margin:6px 0 4px" hidden>↩ Put back this phone’s old settings</button>
+    <p class="sub" id="scardUndoInfo" style="margin:0 0 6px" hidden></p>
     <h3>Staff tools</h3>
     <div class="tools" id="tools">
       <button class="tool" id="toolTimer"><span>⏳</span><b id="toolTimerTxt">Wait timer</b></button>
@@ -922,6 +938,8 @@ body.look-ocean #gear{color:#fff;background:rgba(255,255,255,.16);}
     <button class="close" id="sharedCancel">Cancel</button>
   </div>
 </div>
+
+<div class="overlay" id="scardSheet" role="dialog" aria-label="Setup card"><div class="sheet" id="scardBody"></div></div>
 
 <div id="showView" role="dialog" aria-label="The words, shown big">
   <div id="showText"><div id="showWords"></div></div>
@@ -2194,7 +2212,8 @@ function overlayOpen(){
          editor.classList.contains('open') || showView.classList.contains('open') || scanView.classList.contains('open') ||
          iconPick.classList.contains('open') || document.getElementById('shared').classList.contains('open') ||
          infoView.classList.contains('open') || timerSheet.classList.contains('open') || tilePick.classList.contains('open') || modelSheet.classList.contains('open') ||
-         sceneEd.classList.contains('open') || storyEd.classList.contains('open') || spotSheet.classList.contains('open');
+         sceneEd.classList.contains('open') || storyEd.classList.contains('open') || spotSheet.classList.contains('open') ||
+         document.getElementById('scardSheet').classList.contains('open');
 }
 document.addEventListener('keydown', function(e){
   if (overlayOpen()) return;
@@ -2483,6 +2502,7 @@ function goToPage(k){
    (manifest "launch_handler"), instead of starting the app again. */
 if (window.launchQueue && window.launchQueue.setConsumer){
   window.launchQueue.setConsumer(function(p){
+    if (p && p.targetURL && isSetupCard(p.targetURL)){ askSetupCard(p.targetURL); return; }
     var k = p && p.targetURL && linkKey(p.targetURL);
     if (!k || overlayOpen()) return;
     if (!goToPage(k)) pendingLink = k;                     /* maybe a page made on this phone, still loading */
@@ -2498,7 +2518,7 @@ if (window.launchQueue && window.launchQueue.setConsumer){
    found one, on Close or Back, or after a minute.
    ============================================================ */
 var scanView = document.getElementById('scanView'), scanVideo = document.getElementById('scanVideo'), scanMsg = document.getElementById('scanMsg');
-var scanStream = null, scanT = null, scanTries = 0;
+var scanStream = null, scanT = null, scanTries = 0, scanForCard = false;
 function loadScript(src){
   return new Promise(function(ok, no){ var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
 }
@@ -2524,8 +2544,9 @@ function qrReader(){
     return function(v){ return d.detect(v).then(function(r){ return r.length ? r[0].rawValue : null; }); };
   }, jsqrReader);
 }
-function openScanner(){
+function openScanner(forCard){
   stopTalking();
+  scanForCard = forCard === true;           /* Settings → Copy from a card */
   scanMsg.textContent = 'Starting the camera…';
   scanView.classList.add('open');
   qrReader().then(function(read){
@@ -2533,7 +2554,7 @@ function openScanner(){
       if (!scanView.classList.contains('open')){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
       scanStream = stream; scanTries = 0;
       scanVideo.srcObject = stream; scanVideo.play().catch(function(){});
-      scanMsg.textContent = 'Point the camera at a Talanoa sticker';
+      scanMsg.textContent = scanForCard ? 'Point the camera at the setup card on the other phone' : 'Point the camera at a Talanoa sticker';
       var until = Date.now() + 60000;
       (function look(){
         if (scanStream !== stream) return;
@@ -2542,9 +2563,10 @@ function openScanner(){
           if (scanStream !== stream) return;
           scanTries++;
           if (text){
+            if (isSetupCard(text)){ closeScanner(); askSetupCard(text); return; }
             var k = linkKey(text);
-            if (k && goToPage(k)){ closeScanner(); return; }
-            scanMsg.textContent = k ? 'That page isn’t on this phone.' : 'That isn’t a Talanoa sticker.';
+            if (!scanForCard && k && goToPage(k)){ closeScanner(); return; }
+            scanMsg.textContent = scanForCard ? 'That isn’t a setup card.' : k ? 'That page isn’t on this phone.' : 'That isn’t a Talanoa sticker.';
           }
           scanT = setTimeout(look, 150);
         }, function(){ scanT = setTimeout(look, 300); });
@@ -2630,7 +2652,7 @@ function openSettings(){
   findBox.value = ''; buildFind('');
   showScreen();
   buildCounts(); showOwnStat(); buildLog(); showMineList();
-  showF2fSettings(); buildSetups();
+  showF2fSettings(); buildSetups(); scardShowUndo();
   panel.classList.add('open');
 }
 var calmBox = document.getElementById('calmOn'), bigBox = document.getElementById('bigOn');
@@ -4632,7 +4654,8 @@ function warmVoice(){
 function inSettings(){
   return panel.classList.contains('open') || chooser.classList.contains('open') || editor.classList.contains('open') || iconPick.classList.contains('open') ||
          timerSheet.classList.contains('open') || tilePick.classList.contains('open') || modelSheet.classList.contains('open') ||
-         sceneEd.classList.contains('open') || storyEd.classList.contains('open') || spotSheet.classList.contains('open');
+         sceneEd.classList.contains('open') || storyEd.classList.contains('open') || spotSheet.classList.contains('open') ||
+         document.getElementById('scardSheet').classList.contains('open');
 }
 /* While Settings is open, the saving line keeps itself up to date (until everything is saved). */
 var offlineDone = false;
@@ -4756,6 +4779,7 @@ document.addEventListener('keydown', keepSpareStep, true);
 window.addEventListener('popstate', function(){
   spareStep = !!(history.state && history.state.tt);
   if (scanView.classList.contains('open')) closeScanner();       /* the top layer closes first */
+  else if (scardSheet.classList.contains('open')) scardClose();
   else if (showView.classList.contains('open')) closeShow();
   else if (tilePick.classList.contains('open')) tilePick.classList.remove('open');
   else if (timerSheet.classList.contains('open')) timerSheet.classList.remove('open');
@@ -5311,6 +5335,287 @@ function useSetup(su){
     b.checked = x[1]; b.dispatchEvent(new Event('change'));
   });
 }
+
+/* ============================================================
+   SETUP CARD (2026-11-30): this board's settings to another phone,
+   by QR code. Settings → Another phone → Show the setup card; the
+   other phone uses Copy from a card (or the 📷 in the page list, or
+   its own camera app, which opens Talanoa with the card after the #
+   of the address, a part browsers never send to the website).
+   The other phone lists what would change and changes nothing until
+   Copy is tapped. Only the settings named in SCARD_KEYS travel, and
+   each value is checked before it's used. What belongs to one phone
+   never travels: how the board fits above its ◀ ● ■ buttons, tap
+   counts, today's list, words typed, photos and voices (those go by
+   Send a backup). A card from another board is refused. The old
+   settings are kept for 7 days (Put back).
+   ============================================================ */
+var SCARD_BOARD = 'ttd_', SCARD_DAYS = 7, SCARD_MAX = 3000;
+var scardSheet = document.getElementById('scardSheet'), scardBody = document.getElementById('scardBody');
+function scardEl(tag, cls, text, parent){
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function scardWords(el){ var s = el && (el.querySelector('strong') || el); return s ? s.textContent.trim() : ''; }
+function scardBoxName(id){ var b = document.getElementById(id); return scardWords(b && b.closest('label')) || id; }
+function scardRadioName(group, v){
+  var r = [].filter.call(document.querySelectorAll('input[name="' + group + '"]'), function(x){ return x.value === v; })[0];
+  return scardWords(r && r.closest('label')) || v;
+}
+function scardVoiceName(v){
+  if (v === 'device') return 'The phone’s own voice';
+  var x = ASSETS.voices.filter(function(a){ return a.id === v; })[0];
+  return x ? x.name : v;
+}
+function scardVoiceOk(v){ return ASSETS.voices.some(function(a){ return a.id === v; }); }
+function scardNum(lo, hi){ return function(v){ var n = parseFloat(v); return /^\d+(\.\d+)?$/.test(v) && n >= lo && n <= hi; }; }
+function scardIs(re){ return function(v){ return re.test(v); }; }
+function scardBool(c, k, id, def, pre){
+  return {c: c, k: k, name: function(){ return (pre || '') + scardBoxName(id); },
+          now: function(){ var v = store(SCARD_BOARD + k); return v === '1' || v === '0' ? v : def; },
+          ok: function(v){ return v === '1' || v === '0'; },
+          show: function(v){ return v === '1' ? 'on' : 'off'; }};
+}
+function scardPages(v){
+  try { var a = JSON.parse(v); return Array.isArray(a) && a.length <= 300 && a.every(function(x){ return typeof x === 'string' && x.length <= 120; }) ? a : null; }
+  catch(e){ return null; }
+}
+function scardVisit(c, who){
+  return {c: c, k: 'visit_' + who,
+          pack: function(v){ if (!v) return ''; var o = JSON.parse(v); return o.date + (o.weekly ? 'w' : ''); },
+          unpack: function(r){ if (r === '') return ''; var m = /^(\d{4}-\d\d-\d\d)(w?)$/.exec(r); return m ? JSON.stringify({date: m[1], weekly: !!m[2]}) : null; },
+          name: function(){ var b = document.querySelector('#visit-' + who + ' b'); return (b ? b.textContent.replace(/^[^A-Za-z]+/, '') : who) + '’s next visit'; },
+          now: function(){ return store(SCARD_BOARD + 'visit_' + who) || ''; },
+          ok: function(v){
+            if (v === '') return true;
+            try { var o = JSON.parse(v); return !!o && /^\d{4}-\d\d-\d\d$/.test(o.date) && typeof o.weekly === 'boolean' && Object.keys(o).length === 2; } catch(e){ return false; }
+          },
+          show: function(v){
+            if (!v) return 'none';
+            var o = JSON.parse(v), d = new Date(o.date + 'T12:00:00');
+            return (isNaN(d) ? o.date : longDate(d)) + (o.weekly ? ', every week' : '');
+          }};
+}
+var SCARD_KEYS = [
+  {c: 'lk', k: 'look', name: function(){ return 'Look'; }, now: lookNow, ok: function(v){ return LOOKS.hasOwnProperty(v); }, show: function(v){ return scardRadioName('look', v); }},
+  {c: 'kb', k: 'kb', name: function(){ return 'Letters on the ABC page'; }, now: kbNow, ok: scardIs(/^(qwerty|abc)$/), show: function(v){ return v === 'qwerty' ? 'Q W E R T Y' : 'A B C, in order'; }},
+  {c: 'vo', k: 'voice', name: function(){ return 'Voice'; }, now: function(){ return voiceId; }, ok: function(v){ return v === 'device' || scardVoiceOk(v); }, show: scardVoiceName},
+  {c: 'dv', k: 'device_voice', name: function(){ return 'Built-in voice'; }, now: function(){ return deviceChoice; },
+   ok: function(v){ return v === 'auto' || (v.length <= 200 && deviceVoices.some(function(x){ return x.name === v; })); },   /* only a voice this phone has */
+   show: function(v){ return v === 'auto' ? 'the phone picks' : v; }},
+  {c: 'sp', k: 'speed', name: function(){ return 'Speed'; }, now: function(){ return String(speed); }, ok: scardNum(0.6, 1.3), show: function(v){ return (+v).toFixed(2); }},
+  {c: 'vl', k: 'vol', name: function(){ return 'Volume'; }, now: function(){ return String(vol); }, ok: scardNum(0.1, 1), show: function(v){ return (+v).toFixed(1); }},
+  scardBool('ld', 'loud', 'loudOn', '0'),
+  {c: 'hp', k: 'hidden', name: function(){ return 'Pages hidden'; }, now: function(){ return JSON.stringify(hidden.slice().sort()); },
+   pack: function(v){ return scardPages(v).map(encodeURIComponent).join('+'); },
+   unpack: function(r){ return JSON.stringify(r === '' ? [] : r.split('+').map(decodeURIComponent)); },
+   ok: function(v){ return !!scardPages(v); }, same: function(v){ return JSON.stringify(scardPages(v).slice().sort()) === this.now(); },
+   show: function(v){
+     var a = scardPages(v);
+     if (!a.length) return 'none';
+     var names = a.map(function(k){ var p = allPages.filter(function(x){ return x.key === k; })[0]; return p ? p.name : ''; }).filter(Boolean);
+     return a.length + (names.length ? ' (' + names.slice(0, 4).join(', ') + (names.length > 4 ? ', …' : '') + ')' : '');
+   }},
+  scardBool('sx', 'six', 'sixOn', '0'), scardBool('sw', 'swipe', 'swipeOn', '1'), scardBool('ap', 'allpg', 'allpgOn', '0'),
+  scardBool('se', 'sentence', 'sentOn', '0'), scardBool('sg', 'suggest', 'suggestOn', '0'), scardBool('nu', 'numbers', 'numbersOn', '0'),
+  scardBool('bg', 'big', 'bigOn', '1'), scardBool('rc', 'recent', 'recentOn', '0'),
+  {c: 'fx', k: 'fx', name: function(){ return 'Fun effects'; }, now: function(){ return FX_LEVEL; }, ok: scardIs(/^(lots|little|off)$/), show: function(v){ return scardRadioName('fx', v); }},
+  scardBool('cm', 'calm', 'calmOn', '0'), scardBool('st', 'strong', 'strongOn', '0'),
+  scardBool('sc', 'scan', 'scanOn', '0'),
+  {c: 'ss', k: 'scan_speed', name: function(){ return 'Scanning: each one lights up for'; }, now: function(){ return String(SCAN_MS / 1000); }, ok: scardNum(1, 5), show: function(v){ return v + ' seconds'; }},
+  scardBool('sr', 'scan_rows', 'scanRows', '0', 'Scanning: '), scardBool('sy', 'scan_say', 'scanSay', '0', 'Scanning: '),
+  scardBool('hc', 'healthchime', 'healthOn', '0'), scardBool('aw', 'awake', 'awakeOn', '0'),
+  {c: 'fv', k: 'f2f_voice', name: function(){ return 'Face to face: their answers are said in'; }, now: function(){ return store(SCARD_BOARD + 'f2f_voice') || ''; },
+   ok: function(v){ return v === '' || v === 'device' || scardVoiceOk(v); }, show: function(v){ return v === '' ? 'a voice that sounds different from his' : scardVoiceName(v); }},
+  scardBool('fb', 'f2f_btn', 'f2fShow', '0'),
+  (function(){ var d = scardBool('nf', 'nfc', 'nfcOn', '0'); d.ok = function(v){ return v === '0' || (v === '1' && NFC_OK); }; return d; })(),   /* only on a phone that has NFC */
+  scardVisit('vd', 'dad'), scardVisit('vm', 'mom')
+];
+/* Set by "This phone is": his own phone counts his taps and keeps today's list, a staff phone doesn't (as in Setups). */
+var SCARD_KIND = [scardBool('', 'count', 'countOn', '1'), scardBool('', 'log', 'logOn', '0')];
+var SCARD_BY = {}; SCARD_KEYS.forEach(function(d){ SCARD_BY[d.c] = d; });
+function scardSame(d, v){ return d.same ? d.same(v) : d.now() === v; }
+
+/* The card is short on purpose (a small QR is easy to read off a screen):
+   <address>#setup=1,<board>,lk:night,kb:abc,…,ck:<check>. Each value is written so it can't hold a , or :,
+   and the check at the end catches a card that was only partly copied or was changed by hand. */
+function scardCheck(t){ var h = 2166136261; for (var i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+function scardMake(){
+  var f = ['1', SCARD_BOARD], n = 0;
+  SCARD_KEYS.forEach(function(d){
+    var v = d.now(); if (v === null || v === undefined || !d.ok(String(v))) return;
+    f.push(d.c + ':' + (d.pack ? d.pack(String(v)) : encodeURIComponent(String(v)))); n++;
+  });
+  var body = f.join(',');
+  return {n: n, text: location.origin + SCOPE + '#setup=' + body + ',ck:' + scardCheck(body)};
+}
+function isSetupCard(t){ return typeof t === 'string' && t.indexOf('#setup=') !== -1; }
+function readSetupCard(t){
+  var i = t.indexOf('#setup='), body = i === -1 || t.length > SCARD_MAX ? '' : t.slice(i + 7), f = body.split(','), s = {};
+  var end = f.length > 3 && /^ck:([0-9a-z]+)$/.exec(f[f.length - 1]);
+  if (!end || !/^\d+$/.test(f[0]) || !/^[a-z0-9]{1,8}_$/.test(f[1]) || scardCheck(f.slice(0, -1).join(',')) !== end[1]) return {err: 'bad'};
+  if (f[1] !== SCARD_BOARD) return {err: 'other'};
+  if (f[0] !== '1') return {err: 'newer'};
+  f.slice(2, -1).forEach(function(p){
+    var j = p.indexOf(':'), d = j > 0 && SCARD_BY[p.slice(0, j)], v;
+    if (!d) return;
+    try { v = d.unpack ? d.unpack(p.slice(j + 1)) : decodeURIComponent(p.slice(j + 1)); } catch(e){ return; }
+    if (typeof v === 'string') s[d.k] = v;
+  });
+  return {s: s};
+}
+
+function scardOpen(cls){ scardBody.className = 'sheet' + (cls ? ' ' + cls : ''); scardSheet.classList.add('open'); }
+function scardClose(){ scardSheet.classList.remove('open'); scardBody.innerHTML = ''; }
+scardSheet.addEventListener('click', function(e){ if (e.target === scardSheet) scardClose(); });
+function scardRefuse(msg){
+  scardBody.innerHTML = '';
+  scardEl('h2', '', 'Nothing was changed', scardBody);
+  scardEl('p', 'big', msg, scardBody);
+  scardEl('button', 'close', 'Close', scardBody).addEventListener('click', scardClose);
+  scardOpen('refused');
+}
+
+/* Phone A: Settings → Show the setup card */
+function showSetupCard(){
+  stopTalking();
+  var made = scardMake();
+  scardBody.innerHTML = '';
+  scardEl('h2', '', '📇 Setup card', scardBody);
+  scardEl('p', 'hint', (meName ? meName + '’s board' : 'This board') + ' · ' + made.n + ' settings', scardBody);
+  var box = scardEl('div', 'cardqr', null, scardBody);
+  scardEl('p', 'other', 'On the other phone', scardBody);
+  var how = scardEl('p', 'sub', null, scardBody);
+  how.appendChild(document.createTextNode('Hold ⚙ → '));
+  scardEl('b', '', '📷 Copy from a card', how);
+  how.appendChild(document.createTextNode(', and point it at this square.'));
+  how.appendChild(document.createElement('br'));
+  how.appendChild(document.createTextNode('A new phone: open its camera and point it here. Talanoa opens with these settings.'));
+  var w = scardEl('div', 'warn', 'Not on the card: photos, voices and pictures made on this phone. For those, use ', scardBody);
+  scardEl('b', '', '📤 Send a backup', w);
+  w.appendChild(document.createTextNode('.'));
+  scardEl('button', 'close', 'Close', scardBody).addEventListener('click', scardClose);
+  scardOpen('show');
+  (window.qrcode ? Promise.resolve() : loadScript('lib/qrcode.js')).then(function(){
+    var q = qrcode(0, 'M'); q.addData(made.text); q.make();
+    box.innerHTML = q.createSvgTag({cellSize: 4, margin: 4, scalable: true});
+    box.setAttribute('data-card', made.text);
+  }).catch(function(){ box.textContent = 'The QR maker couldn’t start. Open Talanoa once with the internet on, then try again.'; });
+}
+
+/* Phone B: what the card would change, and nothing until Copy */
+function askSetupCard(t){
+  stopTalking();
+  var c = readSetupCard(String(t));
+  if (c.err === 'other') return scardRefuse('That card is from another Talanoa board. Each board keeps its own settings.');
+  if (c.err === 'newer') return scardRefuse('That card comes from a newer Talanoa. Open Talanoa on this phone once with the internet on, so it updates, then try again.');
+  if (c.err) return scardRefuse('That card couldn’t be read. It may be only partly in view, or not a setup card. Try again, holding the phone a little further away.');
+  var rows = [];
+  SCARD_KEYS.forEach(function(d){
+    if (!Object.prototype.hasOwnProperty.call(c.s, d.k)) return;
+    var v = c.s[d.k];
+    if (typeof v === 'string' && d.ok(v)) rows.push({d: d, v: v, same: scardSame(d, v)});
+  });
+  if (!rows.length) return scardRefuse('That card has no settings this phone can use.');
+  var staff = false;
+  scardBody.innerHTML = '';
+  scardEl('h2', '', 'Copy these settings?', scardBody);
+  scardEl('p', 'hint', 'From ' + (meName ? meName + '’s' : 'the other phone’s') + ' setup card. Nothing changes until you tap Copy.', scardBody);
+  var ul = scardEl('ul', 'setup-list', null, scardBody), changed = rows.filter(function(r){ return !r.same; }), same = rows.filter(function(r){ return r.same; });
+  function line(r){
+    var li = scardEl('li', r.same ? 'same' : '', r.d.name() + ': ', ul);
+    scardEl('b', '', r.d.show(r.v), li);
+    if (r.same) li.appendChild(document.createTextNode(' (already)'));
+  }
+  if (!changed.length) scardEl('li', '', 'Everything on the card is already the same on this phone.', ul);
+  changed.forEach(line);
+  same.slice(0, 3).forEach(line);
+  if (same.length > 3) scardEl('li', 'same', '…and ' + (same.length - 3) + ' more already the same', ul);
+  scardEl('h3', '', 'This phone is', scardBody);
+  var pick = scardEl('div', 'setups two', null, scardBody), own = scardEl('button', 'on', null, pick), other = scardEl('button', '', null, pick);
+  scardEl('span', '', SETUPS[0].icon, own); own.appendChild(document.createTextNode(SETUPS[0].name));
+  scardEl('span', '', SETUPS[1].icon, other); other.appendChild(document.createTextNode(SETUPS[1].name));
+  own.type = other.type = 'button';
+  function choose(s){ staff = s; own.classList.toggle('on', !s); other.classList.toggle('on', s); own.setAttribute('aria-pressed', String(!s)); other.setAttribute('aria-pressed', String(s)); }
+  own.addEventListener('click', function(){ choose(false); });
+  other.addEventListener('click', function(){ choose(true); });
+  choose(false);
+  scardEl('p', 'sub', SETUPS[0].name + ' counts their taps and keeps today’s list. A staff phone doesn’t.', scardBody);
+  var stays = scardEl('p', 'sub', null, scardBody);
+  scardEl('b', '', 'Stays as it is on this phone: ', stays);
+  stays.appendChild(document.createTextNode('how the board fits above the ◀ ● ■ buttons, tap counts, today’s list, photos and voices.'));
+  var row = scardEl('div', 'btnrow', null, scardBody);
+  scardEl('button', 'plain go', '✓ Copy them', row).addEventListener('click', function(){ useSetupCard(rows, staff); });
+  scardEl('button', 'plain', 'Cancel', row).addEventListener('click', scardClose);
+  scardOpen('ask');
+}
+function useSetupCard(rows, staff){
+  var before = {}, n = 0;
+  function put(d, v){
+    if (scardSame(d, v)) return;
+    var full = SCARD_BOARD + d.k;
+    before[full] = store(full); store(full, v); n++;
+  }
+  rows.forEach(function(r){ put(r.d, r.v); });
+  SCARD_KIND.forEach(function(d){ put(d, staff ? '0' : '1'); });
+  if (n) store('ttd_card_undo', JSON.stringify({at: Date.now(), s: before}));
+  try { sessionStorage.setItem('ttd_card_done', String(n)); } catch(e){}
+  location.reload();                     /* every part of the board starts again from the new settings */
+}
+function scardUndoRec(){
+  try { var u = JSON.parse(store('ttd_card_undo') || 'null'); if (u && u.s && Date.now() - u.at < SCARD_DAYS * 864e5) return u; } catch(e){}
+  return null;
+}
+function scardPutBack(){
+  var u = scardUndoRec(), known = SCARD_KEYS.concat(SCARD_KIND).map(function(d){ return SCARD_BOARD + d.k; });
+  if (!u){ scardClose(); scardShowUndo(); return; }
+  Object.keys(u.s).forEach(function(k){
+    if (known.indexOf(k) === -1) return;
+    try { if (u.s[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, String(u.s[k])); } catch(e){}
+  });
+  store('ttd_card_undo', '');
+  try { sessionStorage.setItem('ttd_card_back', '1'); } catch(e){}
+  location.reload();
+}
+function scardShowUndo(){
+  var u = scardUndoRec(), b = document.getElementById('scardUndo'), i = document.getElementById('scardUndoInfo');
+  b.hidden = i.hidden = !u;
+  if (u) i.textContent = 'From the setup card copied ' + longDate(new Date(u.at)) + '. You can put them back until ' + longDate(new Date(u.at + SCARD_DAYS * 864e5)) + '.';
+}
+function scardDone(n){
+  scardBody.innerHTML = '';
+  scardEl('h2', '', n ? '✓ Copied' : '✓ Already the same', scardBody);
+  scardEl('p', 'big', n ? n + (n === 1 ? ' setting' : ' settings') + ' changed. This board now matches their other phone.'
+                        : 'Nothing needed changing: this phone already matched the card.', scardBody);
+  if (n){
+    scardEl('button', 'plain', '↩ Put back this phone’s old settings', scardBody).addEventListener('click', scardPutBack);
+    scardEl('p', 'sub', 'Kept in Settings for ' + SCARD_DAYS + ' days, in case it was the wrong card.', scardBody);
+  }
+  scardEl('button', 'close', 'Done', scardBody).addEventListener('click', scardClose);
+  scardOpen('done');
+}
+document.getElementById('scardShow').addEventListener('click', showSetupCard);
+document.getElementById('scardRead').addEventListener('click', function(){ openScanner(true); });
+document.getElementById('scardUndo').addEventListener('click', scardPutBack);
+if (store('ttd_card_undo') && !scardUndoRec()) store('ttd_card_undo', '');          /* older than 7 days */
+(function(){
+  var atStart = isSetupCard(location.hash) ? location.href : null, done = null, back = null;
+  if (atStart){ try { history.replaceState(history.state, '', location.pathname + location.search); } catch(e){} }   /* the card isn't left in the address */
+  try { done = sessionStorage.getItem('ttd_card_done'); back = sessionStorage.getItem('ttd_card_back');
+        sessionStorage.removeItem('ttd_card_done'); sessionStorage.removeItem('ttd_card_back'); } catch(e){}
+  if (done !== null) scardDone(parseInt(done, 10) || 0);
+  else if (back) toast('This phone’s old settings are back.');
+  else if (atStart) askSetupCard(atStart);
+})();
+window.addEventListener('hashchange', function(){
+  if (!isSetupCard(location.hash)) return;
+  var t = location.href;
+  try { history.replaceState(history.state, '', location.pathname + location.search); } catch(e){}
+  askSetupCard(t);
+});
 
 loadOwn();                        /* this phone's own photos and recordings */
 
