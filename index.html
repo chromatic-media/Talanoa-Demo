@@ -10,6 +10,46 @@ try { var tt_av = +localStorage.getItem('ttd_android');                   /* And
   if (localStorage.getItem('ttd_fit') === 'cover' && !(tt_av > 0 && tt_av < 15)){ document.querySelector('meta[name=viewport]').content += ', viewport-fit=cover';
   var tt_inset = parseFloat(localStorage.getItem('ttd_fit_inset'));      /* the bar's height last time Chrome told us */
   if (tt_inset > 0) document.documentElement.style.setProperty('--navfix', tt_inset + 'px'); } } catch(e){}
+
+/* LOGS KEPT ON THIS PHONE ONLY (Settings → Status → Logs on this phone).
+   Crash log: which program, its version, when, the kind of error and the line of code.
+   Never what was tapped or said: quoted text, file paths and addresses are cut out of every
+   error message before it is kept. Backup log: Save / Send / Restore, worked or failed, size.
+   The last 30 of each are kept. Nothing here leaves the phone unless staff press Copy. */
+var TT_LOG_MAX = 30;
+function ttLogRead(k){ try { var a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+function ttLogAdd(k, e){
+  try {
+    var a = ttLogRead(k), top = a[0];
+    if (k === 'ttd_log_crash' && top && top.kind === e.kind && top.msg === e.msg && top.at === e.at){ top.n = (top.n || 1) + 1; top.t = e.t; }   /* the same fault again: counted, not repeated */
+    else a.unshift(e);
+    localStorage.setItem(k, JSON.stringify(a.slice(0, TT_LOG_MAX)));
+  } catch(x){}
+}
+function ttClean(msg){
+  return String(msg || '').replace(/"[^"]*"|'[^']*'|“[^”]*”|‘[^’]*’|`[^`]*`/g, '…')
+    .replace(/\S*[\/\\]\S*/g, '…').replace(/\s+/g, ' ').trim().slice(0, 140);
+}
+function ttWhere(file, line, col, stack){
+  if (!file && stack){ var m = /((?:https?:\/\/)?[^\s()@]+):(\d+):(\d+)/.exec(String(stack)); if (m){ file = m[1]; line = m[2]; col = m[3]; } }
+  if (!file) return 'unknown';
+  file = String(file).split(/[?#]/)[0].split('/').pop() || 'index.html';     /* the page itself has an address ending in / */
+  return file + ':' + (line || 0) + ':' + (col || 0);
+}
+function ttCrash(kind, msg, at){
+  var v = null; try { v = localStorage.getItem('ttd_app_version'); } catch(e){}
+  ttLogAdd('ttd_log_crash', {t: new Date().toISOString(), app: document.title || 'Talanoa', v: v || 'unknown', kind: kind, msg: ttClean(msg), at: at});
+}
+window.addEventListener('error', function(e){
+  if (!e || (!e.message && !e.error)) return;                            /* a picture or sound that failed to load: not a crash */
+  var er = e.error, kind = (er && er.name) || 'Error';
+  ttCrash(kind, er && er.message !== undefined ? er.message : String(e.message).replace(/^Uncaught \w*:?\s*/, ''), ttWhere(e.filename, e.lineno, e.colno, er && er.stack));
+});
+window.addEventListener('unhandledrejection', function(e){
+  var r = e && e.reason;
+  if (r && r.name === 'AbortError') return;                              /* someone closed the share menu: not a fault */
+  ttCrash('Promise: ' + ((r && r.name) || 'rejected'), r && r.message !== undefined ? r.message : (typeof r === 'string' ? r : ''), ttWhere('', 0, 0, r && r.stack));
+});
 </script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -830,6 +870,13 @@ body.look-ocean #gear{color:#fff;background:rgba(255,255,255,.16);}
     <div id="updateStat" class="stat">Version: checking…</div>
     <button class="plain" id="checkUpdate">Check for updates now</button>
     <div id="clipStat" class="stat" hidden></div>
+    <button class="plain" id="logsOpen">Logs on this phone…</button>
+    <div id="logsBox" hidden>
+      <p class="sub" style="margin:0 0 8px">Problems the app ran into, and every backup saved, sent or put back. They stay on this phone: nothing is sent anywhere. They never hold what was tapped or said. Copy puts them on the phone's clipboard, to paste into an email to Tim if something goes wrong.</p>
+      <pre id="logsText" class="stat" style="white-space:pre-wrap;font:13px/1.4 monospace;max-height:40vh;overflow:auto;margin:0 0 8px"></pre>
+      <div class="btnrow"><button class="plain" id="logsCopy">Copy the logs</button><button class="plain" id="logsClear">Clear the problems</button></div>
+      <div id="logsStat" class="sub" style="margin:-6px 0 10px"></div>
+    </div>
     <h3>Face to face</h3>
     <p class="sub" style="margin:0 0 8px">For a talk: tick the box below, then tap the two speech bubbles at the left end of the banner and lay the phone flat between him and the person he's talking with. The top part turns round to face them, shows his words big, and gives them four answers to tap. His pictures all stay in their places. Tap them again to go back.</p>
     <div class="row"><label class="big" for="f2fVoice">Their answers are said in</label><select id="f2fVoice" style="font-size:16px;padding:8px;border-radius:10px"></select></div>
@@ -3986,9 +4033,10 @@ document.getElementById('ownSave').addEventListener('click', function(){
     var a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 60000);
-    backedUp();
+    backedUp(); ttLogAdd('ttd_log_backup', {t: new Date().toISOString(), kind: 'save', ok: true, bytes: file.size});
     stat.textContent = '✓ Saved “' + name + '” in the phone’s Downloads. Keep a copy somewhere safe (email it to yourself).';
-  }).catch(function(){ stat.textContent = 'The backup could not be made on this phone.'; });
+  }).catch(function(err){ ttLogAdd('ttd_log_backup', {t: new Date().toISOString(), kind: 'save', ok: false, why: ttClean((err && err.name) || 'could not be made')});
+                          stat.textContent = 'The backup could not be made on this phone.'; });
 });
 /* Send a backup to another phone: Android's share menu (Quick Share works with no internet, or email,
    Messenger…). Chrome only shares some kinds of file, so it goes as .txt; Restore takes .txt and .json. */
@@ -4001,10 +4049,12 @@ document.getElementById('ownSend').addEventListener('click', function(){
     if (!b){ stat.textContent = 'Nothing to send yet.'; return; }
     var f = new File([b.text], b.name + '.txt', {type: 'text/plain'});
     return navigator.share({files: [f], title: 'Talanoa photos and voices'}).then(function(){
-      backedUp();
+      backedUp(); ttLogAdd('ttd_log_backup', {t: new Date().toISOString(), kind: 'send', ok: true, bytes: f.size});
       stat.textContent = '✓ Sent. On the other phone: Settings → Restore a backup, and choose “' + f.name + '” (usually in Downloads).';
-    }, function(err){ if (!err || err.name !== 'AbortError') stat.textContent = 'It couldn’t be sent from this phone. Use Save a backup instead.'; });
-  }).catch(function(){ stat.textContent = 'The backup could not be made on this phone.'; });
+    }, function(err){ if (!err || err.name !== 'AbortError'){ ttLogAdd('ttd_log_backup', {t: new Date().toISOString(), kind: 'send', ok: false, bytes: f.size, why: ttClean((err && err.name) || 'not sent')});
+                                                             stat.textContent = 'It couldn’t be sent from this phone. Use Save a backup instead.'; } });
+  }).catch(function(err){ ttLogAdd('ttd_log_backup', {t: new Date().toISOString(), kind: 'send', ok: false, why: ttClean((err && err.name) || 'could not be made')});
+                          stat.textContent = 'The backup could not be made on this phone.'; });
 });
 document.getElementById('ownLoad').addEventListener('click', function(){ document.getElementById('ownFile').click(); });
 document.getElementById('ownFile').addEventListener('change', function(e){
@@ -4033,10 +4083,12 @@ document.getElementById('ownFile').addEventListener('change', function(e){
         .then(function(){
           redrawPictures(); showOwnStat();
           if (recs.some(function(r){ return r.kind; })) rebuildBoard();      /* pictures and pages made on a phone */
+          ttLogAdd('ttd_log_backup', {t: new Date().toISOString(), kind: 'restore', ok: true, bytes: f.size, items: recs.length});
           stat.textContent = '✓ Put back ' + recs.length + (recs.length === 1 ? ' picture or voice.' : ' pictures and voices.');
         });
     });
-  }).catch(function(err){ stat.textContent = (err && err.message) || 'The backup couldn’t be put back. Try again.'; });
+  }).catch(function(err){ ttLogAdd('ttd_log_backup', {t: new Date().toISOString(), kind: 'restore', ok: false, bytes: f.size, why: ttClean(err && err.message)});
+                          stat.textContent = (err && err.message) || 'The backup couldn’t be put back. Try again.'; });
 });
 
 /* ============================================================
@@ -4720,11 +4772,42 @@ function showVersion(text){
   var when = checked ? new Date(checked).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : 'not yet';
   var ch = new MessageChannel();
   ch.port1.onmessage = function(e){
+    if (e.data && e.data.version) store('ttd_app_version', String(e.data.version));   /* the crash log names it */
     el.textContent = updateReady ? 'A new version is ready. It switches on by itself when the board isn\'t in use, or tap Check for updates now to switch now.'
                                  : 'Version ' + e.data.version + ' · last checked ' + when;
   };
   navigator.serviceWorker.controller.postMessage('version', [ch.port2]);
 }
+/* ---- Settings → Status → Logs on this phone (see LOGS KEPT ON THIS PHONE ONLY at the top) ---- */
+function logsText(){
+  function when(t){ var d = new Date(t); return isNaN(d) ? String(t) : d.toLocaleString([], {year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}); }
+  function size(b){ return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : (b || 0) + ' bytes'; }
+  var crash = ttLogRead('ttd_log_crash'), bk = ttLogRead('ttd_log_backup');
+  var lastRestore = bk.filter(function(b){ return b.kind === 'restore' && b.ok; })[0];
+  var out = [document.title + ' · version ' + (store('ttd_app_version') || 'unknown'), ''];
+  out.push('Problems (' + crash.length + ')');
+  if (!crash.length) out.push('  None.');
+  crash.forEach(function(c){ out.push('  ' + when(c.t) + ' · v ' + c.v + ' · ' + c.kind + (c.msg ? ': ' + c.msg : '') + ' · ' + c.at + (c.n > 1 ? ' · ×' + c.n : '')); });
+  out.push('', 'Backups (' + bk.length + ')');
+  out.push('  Last restore that worked: ' + (lastRestore ? when(lastRestore.t) : 'never on this phone'));
+  if (!bk.length) out.push('  None yet.');
+  bk.forEach(function(b){ out.push('  ' + when(b.t) + ' · ' + b.kind + ' · ' + (b.ok ? 'worked' : 'FAILED' + (b.why ? ' (' + b.why + ')' : '')) + (b.bytes ? ' · ' + size(b.bytes) : '') + (b.items ? ' · ' + b.items + (b.items === 1 ? ' item' : ' items') : '')); });
+  return out.join('\n');
+}
+document.getElementById('logsOpen').addEventListener('click', function(){
+  var box = document.getElementById('logsBox'); box.hidden = !box.hidden;
+  if (!box.hidden){ document.getElementById('logsText').textContent = logsText(); document.getElementById('logsStat').textContent = ''; }
+});
+document.getElementById('logsCopy').addEventListener('click', function(){
+  var t = logsText(), st = document.getElementById('logsStat');
+  (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject())
+    .then(function(){ st.textContent = '✓ Copied. Paste it into an email or a message.'; }, function(){ st.textContent = 'This phone wouldn’t copy. Take a screenshot of the list instead.'; });
+});
+document.getElementById('logsClear').addEventListener('click', function(){
+  if (!confirm('Clear the list of problems? The backup list stays.')) return;
+  try { localStorage.removeItem('ttd_log_crash'); } catch(e){}
+  document.getElementById('logsText').textContent = logsText(); document.getElementById('logsStat').textContent = '✓ Cleared.';
+});
 document.getElementById('checkUpdate').addEventListener('click', function(){
   if (!swReg){ showVersion('Updates need the app to be opened from its web address.'); return; }
   if (updateReady){ applyUpdate(); return; }
