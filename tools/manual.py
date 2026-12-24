@@ -113,6 +113,8 @@ def main():
         r = boxes[name]
         y = r['y'] + min(r['height'] / 2, 22) - cuts[part]
         return pct(sw - 16, sw), pct(y, cuts[part + 1] - cuts[part])
+    def ar(part):   # height / width of each crop, so print can fit it on one page
+        return f'{(cuts[part + 1] - cuts[part]) / sw:.4f}'
     def row(part, *pairs):
         return ''.join(badge(letter, *sat(name, part)) for letter, name in pairs)
     top_badges = row(0, ('A', 's_tools'), ('B', 's_voice'), ('C', 's_speed'), ('D', 's_vol'), ('E', 's_loud'))
@@ -153,6 +155,7 @@ def main():
               .replace('{{SET_TOP_BADGES}}', top_badges)
               .replace('{{SET_MID_BADGES}}', mid_badges)
               .replace('{{SET_BOTTOM_BADGES}}', bottom_badges)
+              .replace('{{SET_TOP_AR}}', ar(0)).replace('{{SET_MID_AR}}', ar(1)).replace('{{SET_BOTTOM_AR}}', ar(2))
               .replace('{{TALK_ROWS}}', talk_rows)
               .replace('{{HEALTH_ROWS}}', health_rows)
               .replace('{{ABOUT_ME}}', html.escape(about['say']) if about else '')

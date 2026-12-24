@@ -174,6 +174,8 @@
     .two .device{max-width:100%;}
     .two .device.portrait{max-width:215px;}
     .sheetshot{max-width:260px;}
+    /* a tall Settings picture is made narrow enough to fit on one page: if it can't, the picture moves to the next page and its lettered marks stay behind */
+    .sheetshot[style*="--ar"]{max-width:min(260px, calc(9.3in / var(--ar)));}
     .legend li{padding:7px 10px;font-size:11pt;}
     .phone{max-width:250px;}
     .phone .scr{min-height:280px;}
@@ -675,7 +677,7 @@
   <div class="hold"><span class="g">⚙</span><div>Press and <u>hold</u> the ⚙ in the top-right corner<div class="timer">Keep your finger on it for 1 second, then let go</div></div></div>
   <div class="two">
     <div>
-      <div class="sheetshot"><img src="img/settings-top.webp" alt="Settings: staff tools, voices, speed, volume and loud voice">{{SET_TOP_BADGES}}</div>
+      <div class="sheetshot" style="--ar:{{SET_TOP_AR}}"><img src="img/settings-top.webp" alt="Settings: staff tools, voices, speed, volume and loud voice">{{SET_TOP_BADGES}}</div>
     </div>
     <div>
       <ol class="legend">
@@ -693,7 +695,7 @@
   </table>
   <div class="two">
     <div>
-      <div class="sheetshot"><img src="img/settings-mid.webp" alt="Settings: pages, swiping, stickers, scanning, fun effects, reading, sentences, visits and screen">{{SET_MID_BADGES}}</div>
+      <div class="sheetshot" style="--ar:{{SET_MID_AR}}"><img src="img/settings-mid.webp" alt="Settings: pages, swiping, stickers, scanning, fun effects, reading, sentences, visits and screen">{{SET_MID_BADGES}}</div>
     </div>
     <div>
       <ol class="legend">
@@ -714,7 +716,7 @@
   </div>
   <div class="two">
     <div>
-      <div class="sheetshot"><img src="img/settings-bottom.webp" alt="Settings: photos and voices, backups, most-used pictures, today's list, status and updates">{{SET_BOTTOM_BADGES}}</div>
+      <div class="sheetshot" style="--ar:{{SET_BOTTOM_AR}}"><img src="img/settings-bottom.webp" alt="Settings: photos and voices, backups, most-used pictures, today's list, status and updates">{{SET_BOTTOM_BADGES}}</div>
     </div>
     <div>
       <ol class="legend">
