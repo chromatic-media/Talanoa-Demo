@@ -4,7 +4,7 @@
    Everything the board needs is kept on the phone, so it keeps working with no
    internet. Voice clips go in their own cache ("ttd-voices") that survives app
    updates; the page fills it for whichever voice is selected. */
-var VERSION = 'b969ee30b9d1';
+var VERSION = 'd256e661113b';
 var CACHE = 'ttd-app-' + VERSION;
 var VOICE_CACHE = 'ttd-voices';
 var SHARE_CACHE = 'ttd-share';       /* a photo shared to Talanoa, until the page picks it up */
