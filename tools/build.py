@@ -483,7 +483,7 @@ def guide_files():
 def write_sw(pictures, photo_files):
     """sw.js: the offline helper, with the list of files kept on the phone. Written last, after the
     staff guide, because the version is a hash of everything on the list."""
-    shell = ['index.html', 'credits.html', 'print.html', 'library.js', 'assets.js', 'manifest.webmanifest',
+    shell = ['index.html', 'credits.html', 'print.html', 'library.js', 'assets.js', 'version.js', 'manifest.webmanifest',
              'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-512-maskable.png']
     shell += sorted('icons/' + f for f in os.listdir(os.path.join(ROOT, 'icons')) if f.startswith('page-'))   # shortcut icons
     shell += [f for f in ('lib/qrcode.js', 'lib/jsQR.js') if os.path.isfile(os.path.join(ROOT, f))]          # QR stickers: print, scan

@@ -83,7 +83,7 @@ Then run `python3 tools/build.py` (or let GitHub run it: see *Updating the board
 1. GitHub automatically makes the 3D pictures and natural voices for anything new (the **Build pictures and voices** run under the **Actions** tab, a few minutes; the first run takes longer). The ABC page's word recordings aren't made there: run `tools/abc-voices.py`.
 2. It publishes the update to the website.
 3. Phones pick it up by themselves: they check when the app opens, when the screen comes back on, and every 30 minutes. The new version downloads in the background and only switches on when nobody has tapped for 2 minutes (or the screen is off), coming back to the same page, so the board never changes mid-sentence.
-4. To update a phone right away: hold ⚙ → **Check for updates now**. Settings also shows the version and when it last checked.
+4. To update a phone right away: hold ⚙ → **Check for updates now**. Settings also shows the version and when it last checked. **Version number:** `version.js`, the only place it is written; raise `r` and the date with every change that goes live, the same number on all four boards.
 
 If there's a mistake in `library.js` (a missing comma or quote, a Dad tile without its Mom tile underneath, a photo that isn't uploaded, or ABC not the last page), the Actions run turns red with a message saying what and where, GitHub emails you, and phones stay on the last good version until it's fixed.
 

@@ -42,6 +42,7 @@
     <div>
       <h2>Talanoa</h2>
       <p>tah-lah-NOH-ah: Tongan for talking together</p>
+      <p id="release"></p>
     </div>
   </div>
   <p class="about">Made for the residents of Faleofaz.</p>
@@ -71,5 +72,10 @@
     <p>QR stickers: <a href="https://github.com/kazuhikoarase/qrcode-generator" target="_blank" rel="noopener">QR Code Generator</a> © 2009 Kazuhiko Arase (MIT licence) makes them, and <a href="https://github.com/cozmo/jsQR" target="_blank" rel="noopener">jsQR</a> by Cosmo Wolfe (<a href="lib/jsQR-LICENSE.txt">Apache 2.0</a>) reads them. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.</p>
   </div>
 </main>
+<script src="version.js"></script>
+<script>
+(function(){ var r = window.TT_RELEASE; if (!r) return; var p = r.date.split('-');
+  document.getElementById('release').textContent = 'Version ' + r.v + ' · ' + new Date(+p[0], p[1] - 1, +p[2]).toLocaleDateString([], {year: 'numeric', month: 'short', day: 'numeric'}); })();
+</script>
 </body>
 </html>

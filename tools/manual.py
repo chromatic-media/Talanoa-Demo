@@ -13,6 +13,13 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 APP_URL = 'https://chromaticmedia.us/Talanoa-Demo/'
 
 
+def release():
+    """v1r1 · December 25, 2026, from version.js"""
+    v, y, m, d = re.search(r"v: '([^']+)', date: '(\d+)-(\d+)-(\d+)'", open(os.path.join(ROOT, 'version.js')).read()).groups()
+    months = 'January February March April May June July August September October November December'.split()
+    return f'Version {v} · {months[int(m) - 1]} {int(d)}, {y}'
+
+
 def pct(v, total):
     return f'{100 * v / total:.2f}%'
 
@@ -161,6 +168,7 @@ def main():
               .replace('{{ABOUT_ME}}', html.escape(about['say']) if about else '')
               .replace('{{TONGAN_LIST}}', tongan_list)
               .replace('{{HEY_LIST}}', hey_list)
+              .replace('{{RELEASE}}', release())
               .replace('{{QR}}', qr_svg(APP_URL))
               .replace('{{APP_URL}}', APP_URL))
     left = re.findall(r'\{\{[A-Z_]+\}\}', out)

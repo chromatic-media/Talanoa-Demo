@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="version.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <script>
 /* Fitting above Android's navigation bar: see "ANDROID'S NAVIGATION BAR" below.
@@ -38,7 +39,7 @@ function ttWhere(file, line, col, stack){
 }
 function ttCrash(kind, msg, at){
   var v = null; try { v = localStorage.getItem('ttd_app_version'); } catch(e){}
-  ttLogAdd('ttd_log_crash', {t: new Date().toISOString(), app: document.title || 'Talanoa', v: v || 'unknown', kind: kind, msg: ttClean(msg), at: at});
+  ttLogAdd('ttd_log_crash', {t: new Date().toISOString(), app: document.title || 'Talanoa', v: (window.TT_RELEASE ? TT_RELEASE.v + ' ' : '') + '(' + (v || 'code unknown') + ')', kind: kind, msg: ttClean(msg), at: at});
 }
 window.addEventListener('error', function(e){
   if (!e || (!e.message && !e.error)) return;                            /* a picture or sound that failed to load: not a crash */
@@ -4764,17 +4765,23 @@ function maybeApply(){
   if (document.hidden || Date.now() - lastTap > IDLE_BEFORE_UPDATE) applyUpdate();
 }
 
+/* "v1r1 (Dec 25, 2026)", from version.js: the version of the board that is open now */
+function releaseText(){
+  var r = window.TT_RELEASE; if (!r) return 'unknown';
+  var p = r.date.split('-');
+  return r.v + ' (' + new Date(+p[0], p[1] - 1, +p[2]).toLocaleDateString([], {year: 'numeric', month: 'short', day: 'numeric'}) + ')';
+}
 function showVersion(text){
   var el = document.getElementById('updateStat');
   if (text){ el.textContent = text; return; }
-  if (!navigator.serviceWorker || !navigator.serviceWorker.controller){ el.textContent = 'Version: still setting up'; return; }
+  if (!navigator.serviceWorker || !navigator.serviceWorker.controller){ el.textContent = 'Version ' + releaseText() + ' · still setting up'; return; }
   var checked = parseInt(store('ttd_checked') || '0', 10);
   var when = checked ? new Date(checked).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : 'not yet';
   var ch = new MessageChannel();
   ch.port1.onmessage = function(e){
     if (e.data && e.data.version) store('ttd_app_version', String(e.data.version));   /* the crash log names it */
     el.textContent = updateReady ? 'A new version is ready. It switches on by itself when the board isn\'t in use, or tap Check for updates now to switch now.'
-                                 : 'Version ' + e.data.version + ' · last checked ' + when;
+                                 : 'Version ' + releaseText() + ' · last checked ' + when + ' · code ' + e.data.version;
   };
   navigator.serviceWorker.controller.postMessage('version', [ch.port2]);
 }
@@ -4784,10 +4791,10 @@ function logsText(){
   function size(b){ return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : (b || 0) + ' bytes'; }
   var crash = ttLogRead('ttd_log_crash'), bk = ttLogRead('ttd_log_backup');
   var lastRestore = bk.filter(function(b){ return b.kind === 'restore' && b.ok; })[0];
-  var out = [document.title + ' · version ' + (store('ttd_app_version') || 'unknown'), ''];
+  var out = [document.title + ' · version ' + releaseText() + ' · code ' + (store('ttd_app_version') || 'unknown'), ''];
   out.push('Problems (' + crash.length + ')');
   if (!crash.length) out.push('  None.');
-  crash.forEach(function(c){ out.push('  ' + when(c.t) + ' · v ' + c.v + ' · ' + c.kind + (c.msg ? ': ' + c.msg : '') + ' · ' + c.at + (c.n > 1 ? ' · ×' + c.n : '')); });
+  crash.forEach(function(c){ out.push('  ' + when(c.t) + ' · ' + c.v + ' · ' + c.kind + (c.msg ? ': ' + c.msg : '') + ' · ' + c.at + (c.n > 1 ? ' · ×' + c.n : '')); });
   out.push('', 'Backups (' + bk.length + ')');
   out.push('  Last restore that worked: ' + (lastRestore ? when(lastRestore.t) : 'never on this phone'));
   if (!bk.length) out.push('  None yet.');
